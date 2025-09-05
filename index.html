@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Estacionamento ACME</title>
+  <style>
+    :root{
+      --bg:#f5f6f8; --card:#ffffff; --text:#2b2f33; --muted:#6b7280; --primary:#4b5563; --accent:#111827;
+      --line:#e5e7eb; --shadow:0 10px 25px rgba(0,0,0,.08);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Inter,"Helvetica Neue",Arial; color:var(--text);
+      background:var(--bg); display:flex; flex-direction:column;
+    }
+    /* Header */
+    .topbar{
+      background:#595959; color:#fff; padding:14px 18px; position:sticky; top:0; z-index:30;
+      display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow);
+    }
+    .topbar h1{margin:0; font-size:1.1rem; letter-spacing:.3px; font-weight:700}
+    .hamburger{position:absolute; right:14px; top:50%; transform:translateY(-50%); cursor:pointer; width:36px; height:28px; display:grid; gap:6px}
+    .hamburger span{display:block; height:3px; background:#fff; border-radius:2px}
+
+    /* Menu */
+    .menu{position:absolute; right:10px; top:54px; background:#c2c2c2; color:#111; width:240px; border-radius:12px; box-shadow:var(--shadow); display:none}
+    .menu.open{display:block}
+    .menu button{all:unset; display:block; width:100%; padding:16px 18px; cursor:pointer; font-weight:600}
+    .menu button:hover{background:#b6b6b6}
+
+    /* Main list */
+    .wrap{width:min(1100px,100%); margin:18px auto 0; padding:0 12px 96px}
+    .card{
+      background:var(--card); border:1px dashed #96b3d6; padding:16px; border-radius:12px; box-shadow:var(--shadow);
+      margin:12px 0; display:grid; grid-template-columns:1fr auto; gap:12px; align-items:start
+    }
+    .placa{font-weight:800; letter-spacing:.5px}
+    .kv{margin:2px 0; color:var(--text)}
+    .total{font-weight:800}
+    .right{min-width:160px; text-align:right; align-self:center}
+    .muted{color:var(--muted); font-size:.92rem}
+
+    /* Footer */
+    footer{
+      position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:2px solid #111; padding:16px; text-align:center; z-index:20
+    }
+    footer span{font-weight:700}
+
+    /* FAB */
+    .fab{
+      position:fixed; right:18px; bottom:18px; width:56px; height:56px; border-radius:50%;
+      background:#000; color:#fff; display:grid; place-items:center; font-size:28px; cursor:pointer; box-shadow:var(--shadow); z-index:25
+    }
+
+    /* Modal */
+    dialog{border:none; border-radius:18px; width:min(760px,90%); box-shadow:var(--shadow)}
+    .modal{padding:0; overflow:hidden}
+    .modal header{padding:14px 18px; border-bottom:2px solid #111; font-weight:800; font-size:1.2rem}
+    .modal .content{padding:18px}
+    .grid{display:grid; gap:12px; grid-template-columns:repeat(12,1fr)}
+    .col-6{grid-column:span 6}
+    .col-4{grid-column:span 4}
+    .col-12{grid-column:span 12}
+    @media (max-width:720px){.col-6,.col-4{grid-column:span 12}}
+    label{font-size:.9rem; color:var(--muted); margin-bottom:4px; display:block}
+    input,select{width:100%; padding:12px 11px; border:1px solid var(--line); border-radius:10px; font-size:1rem; background:#fff}
+    .row{display:flex; gap:10px; justify-content:flex-end; margin-top:12px}
+    .btn{all:unset; padding:10px 14px; border-radius:10px; cursor:pointer; font-weight:700; box-shadow:var(--shadow)}
+    .btn.primary{background:#111; color:#fff}
+    .btn.ghost{background:#efefef}
+
+    /* Small controls */
+    .toolbar{display:flex; gap:10px; align-items:center; justify-content:space-between; margin:8px 0}
+    .pill{border:1px solid var(--line); padding:8px 10px; border-radius:999px}
+    .link{color:#0b5ed7; cursor:pointer}
+    .hidden{display:none !important}
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>Estacionamento ACME</h1>
+    <div id="hamburger" class="hamburger" aria-label="Abrir menu" tabindex="0">
+      <span></span><span></span><span></span>
+    </div>
+    <div id="menu" class="menu" role="menu" aria-label="Ações">
+      <button data-action="novo-veiculo">Novo Veículo</button>
+      <button data-action="editar-veiculos">Editar Veículos</button>
+      <button data-action="relatorio">Relatório de Estadias</button>
+      <hr style="border:none;border-top:1px solid #9b9b9b;margin:0">
+      <div style="padding:10px 14px; font-size:.9rem; color:#222">
+        API: <span id="apiLabel" class="pill"></span>
+        <span class="link" id="trocarApi">trocar</span>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <div class="muted">Listando estadias de <strong>hoje</strong></div>
+      <button class="btn ghost" id="btnReload">Recarregar</button>
+    </div>
+    <div id="list"></div>
+    <div id="empty" class="muted hidden">Nenhuma estadia registrada hoje.</div>
+  </main>
+
+  <footer>
+    <span>Estadias de Hoje</span>
+  </footer>
+  <button class="fab" id="fab" title="Nova entrada">+</button>
+
+  <!-- Modal: Cadastro de Veículos -->
+  <dialog id="modalVeiculo" class="modal">
+    <form method="dialog">
+      <header>Cadastro de Veículos</header>
+      <div class="content">
+        <div class="grid">
+          <div class="col-6">
+            <label for="placa">Placa</label>
+            <input id="placa" placeholder="AAA1A11" required pattern="[A-Z0-9-]{5,8}">
+          </div>
+          <div class="col-6">
+            <label for="modelo">Modelo</label>
+            <input id="modelo" placeholder="Ex.: Onix">
+          </div>
+          <div class="col-6">
+            <label for="cor">Cor</label>
+            <input id="cor" placeholder="Ex.: Prata">
+          </div>
+          <div class="col-6">
+            <label for="proprietario">Proprietário</label>
+            <input id="proprietario" placeholder="Nome">
+          </div>
+          <div class="col-12 row">
+            <button class="btn ghost" value="cancel">Cancelar</button>
+            <button class="btn primary" id="salvarVeiculo" value="confirm">Salvar</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Nova estadia -->
+  <dialog id="modalEstadia" class="modal">
+    <form method="dialog">
+      <header>Nova Estadia</header>
+      <div class="content">
+        <div class="grid">
+          <div class="col-6">
+            <label for="placaEstadia">Placa</label>
+            <input id="placaEstadia" placeholder="AAA1A11" required pattern="[A-Z0-9-]{5,8}">
+          </div>
+          <div class="col-6">
+            <label for="valorHora">Valor Hora (R$)</label>
+            <input id="valorHora" type="number" step="0.01" min="0" placeholder="10,00" required>
+          </div>
+          <div class="col-6">
+            <label for="entrada">Entrada</label>
+            <input id="entrada" type="datetime-local" required>
+          </div>
+          <div class="col-6">
+            <label for="saida">Saída (opcional)</label>
+            <input id="saida" type="datetime-local">
+          </div>
+          <div class="col-12 row">
+            <button class="btn ghost" value="cancel">Cancelar</button>
+            <button class="btn primary" id="salvarEstadia" value="confirm">Salvar</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Relatório -->
+  <dialog id="modalRelatorio" class="modal">
+    <form method="dialog">
+      <header>Relatório de Estadias</header>
+      <div class="content">
+        <div class="grid">
+          <div class="col-6">
+            <label for="de">De</label>
+            <input id="de" type="date" required>
+          </div>
+          <div class="col-6">
+            <label for="ate">Até</label>
+            <input id="ate" type="date" required>
+          </div>
+          <div class="col-12 row">
+            <button class="btn ghost" value="cancel">Fechar</button>
+            <button class="btn primary" id="gerarRelatorio" value="confirm">Gerar</button>
+          </div>
+        </div>
+        <div id="relatorioOut" class="muted" style="margin-top:12px"></div>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    // ===================== CONFIG =====================
+    // 1) Aponte para seu backend Vercel aqui. Ex.: https://estacionamento-api.vercel.app
+    //    Você pode trocar em tempo de execução clicando em "trocar" no menu.
+    const DEFAULT_API = localStorage.getItem('apiBase') || 'https://SEU-PROJETO.vercel.app';
+    let API_BASE = DEFAULT_API;
+
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    const fmtBRL = v => (new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})).format(v||0);
+    const pad = n => String(n).padStart(2,'0');
+
+    function setApiLabel(){ $('#apiLabel').textContent = API_BASE.replace(/^https?:\/\//,''); }
+
+    async function api(path, opts={}){
+      const url = `${API_BASE}${path}`;
+      const headers = { 'Content-Type':'application/json', ...(opts.headers||{}) };
+      const res = await fetch(url,{...opts, headers, mode:'cors'});
+      if(!res.ok){
+        const txt = await res.text();
+        throw new Error(`Erro ${res.status}: ${txt}`);
+      }
+      const ct = res.headers.get('content-type')||'';
+      return ct.includes('application/json') ? res.json() : res.text();
+    }
+
+    // ===================== UI STATE =====================
+    const state = { list: [], todayOnly: true };
+
+    function renderList(){
+      const c = $('#list'); c.innerHTML='';
+      if(!state.list.length){ $('#empty').classList.remove('hidden'); return; }
+      $('#empty').classList.add('hidden');
+      state.list.forEach(item=>{
+        const entrada = new Date(item.entrada || item.checkin || item.dataEntrada);
+        const saida   = item.saida || item.checkout || item.dataSaida ? new Date(item.saida || item.checkout || item.dataSaida) : null;
+        const valor   = Number(item.valorHora || item.valor || item.precoHora || 0);
+        let total = 0;
+        if(saida){
+          const ms = (saida - entrada);
+          const horas = Math.ceil(ms/36e5); // cobra hora cheia
+          total = valor * horas;
+        }
+        const el = document.createElement('article');
+        el.className = 'card';
+        el.innerHTML = `
+          <div>
+            <div class="placa">${(item.placa||item.plate||'—').toUpperCase()}</div>
+            <div class="kv">Entrada: ${fmtDataHora(entrada)}</div>
+            <div class="kv">Saída: ${saida? fmtDataHora(saida) : '<span class="muted">—</span>'}</div>
+            <div class="kv">Valor Hora: ${fmtBRL(valor)}</div>
+          </div>
+          <div class="right">Total: <span class="total">${fmtBRL(total)}</span></div>
+        `;
+        c.appendChild(el);
+      });
+    }
+
+    function fmtDataHora(d){
+      if(!(d instanceof Date) || isNaN(d)) return '—';
+      const dd = pad(d.getDate());
+      const mm = pad(d.getMonth()+1);
+      const yyyy = d.getFullYear();
+      const hh = pad(d.getHours());
+      const mi = pad(d.getMinutes());
+      return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
+    }
+
+    async function loadToday(){
+      // Tente as duas variações mais comuns de endpoint
+      try{
+        const data = await api('/api/estadia?today=true');
+        state.list = Array.isArray(data)? data : (data.items||[]);
+      }catch(e1){
+        try{
+          const hoje = new Date();
+          const de = hoje.toISOString().slice(0,10);
+          const ate = de;
+          const data = await api(`/api/estadia?de=${de}&ate=${ate}`);
+          state.list = Array.isArray(data)? data : (data.items||[]);
+        }catch(e2){
+          console.error('Falha ao listar', e1, e2);
+          alert('Não consegui carregar as estadias. Verifique a URL da API no menu (trocar).');
+          state.list = [];
+        }
+      }
+      renderList();
+    }
+
+    // ===================== Actions =====================
+    $('#hamburger').addEventListener('click',()=> $('#menu').classList.toggle('open'));
+    document.addEventListener('click',e=>{ if(!e.target.closest('.menu') && !e.target.closest('#hamburger')) $('#menu').classList.remove('open'); });
+    $('#btnReload').addEventListener('click', loadToday);
+
+    $('#fab').addEventListener('click', ()=> { abrirModalEstadia(); });
+
+    $('#menu').addEventListener('click', (e)=>{
+      const a = e.target.dataset.action; if(!a) return;
+      if(a==='novo-veiculo') $('#modalVeiculo').showModal();
+      if(a==='editar-veiculos') window.open('#','_self'); // espaço para uma futura tela
+      if(a==='relatorio') $('#modalRelatorio').showModal();
+    });
+
+    $('#trocarApi').addEventListener('click',()=>{
+      const base = prompt('URL base do backend Vercel (ex.: https://meu-app.vercel.app)', API_BASE);
+      if(base){ API_BASE = base.replace(/\/$/,''); localStorage.setItem('apiBase', API_BASE); setApiLabel(); loadToday(); }
+    });
+
+    // Salvar veículo
+    $('#salvarVeiculo').addEventListener('click', async (ev)=>{
+      ev.preventDefault();
+      const body = {
+        placa: $('#placa').value.trim(),
+        modelo: $('#modelo').value.trim(),
+        cor: $('#cor').value.trim(),
+        proprietario: $('#proprietario').value.trim()
+      };
+      try{
+        await api('/api/veiculo', {method:'POST', body: JSON.stringify(body)});
+        $('#modalVeiculo').close();
+        alert('Veículo cadastrado!');
+      }catch(err){ alert('Erro ao salvar veículo: '+ err.message); }
+    });
+
+    function abrirModalEstadia(){
+      // defaults
+      const now = new Date();
+      $('#entrada').value = new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+      $('#saida').value = '';
+      $('#placaEstadia').value = '';
+      $('#valorHora').value = '';
+      $('#modalEstadia').showModal();
+    }
+
+    // Salvar estadia
+    $('#salvarEstadia').addEventListener('click', async (ev)=>{
+      ev.preventDefault();
+      const entrada = new Date($('#entrada').value);
+      const saida = $('#saida').value ? new Date($('#saida').value) : null;
+      const body = {
+        placa: $('#placaEstadia').value.trim(),
+        entrada: entrada.toISOString(),
+        ...(saida? {saida: saida.toISOString()}: {}),
+        valorHora: parseFloat($('#valorHora').value)
+      };
+      try{
+        await api('/api/estadia', {method:'POST', body: JSON.stringify(body)});
+        $('#modalEstadia').close();
+        await loadToday();
+      }catch(err){ alert('Erro ao salvar estadia: '+ err.message); }
+    });
+
+    // Relatório simples (contagem e soma)
+    $('#gerarRelatorio').addEventListener('click', async (ev)=>{
+      ev.preventDefault();
+      const de = $('#de').value; const ate = $('#ate').value;
+      if(!de || !ate) return;
+      try{
+        const data = await api(`/api/estadia?de=${de}&ate=${ate}`);
+        const itens = Array.isArray(data)? data : (data.items||[]);
+        const total = itens.reduce((acc,x)=>{
+          const entrada = new Date(x.entrada||x.checkin||x.dataEntrada);
+          const saida   = x.saida||x.checkout||x.dataSaida ? new Date(x.saida||x.checkout||x.dataSaida) : null;
+          const valor   = Number(x.valorHora||x.valor||x.precoHora||0);
+          let tot = 0; if(saida){ const horas = Math.ceil((saida-entrada)/36e5); tot = horas * valor; }
+          return acc + tot;
+        },0);
+        $('#relatorioOut').innerHTML = `${itens.length} estadia(s). Faturamento estimado: <strong>${fmtBRL(total)}</strong>`;
+      }catch(err){ $('#relatorioOut').textContent = 'Erro: '+err.message; }
+    });
+
+    // Boot
+    setApiLabel();
+    loadToday();
+  </script>
+</body>
+</html>
